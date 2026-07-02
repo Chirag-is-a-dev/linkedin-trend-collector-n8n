@@ -1,0 +1,556 @@
+{
+  "name": "01 - Trend Collector copy",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "df769925-7e7d-468c-914a-d488aa83c06f",
+      "name": "Every Day 8AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -544,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://hnrss.org/frontpage",
+        "options": {}
+      },
+      "id": "ab4d713c-7d08-4c1b-ab09-7f003d7d65b3",
+      "name": "RSS - Hacker News",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        64,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.producthunt.com/feed",
+        "options": {}
+      },
+      "id": "c184ce57-4f50-48c0-b28f-65b6b093a4d1",
+      "name": "RSS - Product Hunt",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        64,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://dev.to/feed",
+        "options": {}
+      },
+      "id": "7d477c1b-11b0-4fdb-af59-9505336260ee",
+      "name": "RSS - Dev.to",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        64,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://newsapi.org/v2/everything",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "AI automation n8n workflow LLM"
+            },
+            {
+              "name": "sortBy",
+              "value": "publishedAt"
+            },
+            {
+              "name": "pageSize",
+              "value": "20"
+            },
+            {
+              "name": "language",
+              "value": "en"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "Your-API-Key"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ce0f0f6b-6126-4e90-a6c7-551955934a9f",
+      "name": "NewsAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -176,
+        752
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize RSS items\nconst rssItems = [];\nfor (const item of items) {\n  rssItems.push({\n    json: {\n      source: item.json.feed?.title || 'rss',\n      title: item.json.title || '',\n      url: item.json.link || item.json.guid || '',\n      description: (item.json.contentSnippet || item.json.content || '').slice(0, 300)\n    }\n  });\n}\nreturn rssItems;"
+      },
+      "id": "54cd8029-5239-4c4d-be41-77dc5faa5e83",
+      "name": "Normalize RSS",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize NewsAPI articles\nconst articles = items[0].json?.articles || [];\nreturn articles.map(article => ({\n  json: {\n    source: 'newsapi',\n    title: article.title || '',\n    url: article.url || '',\n    description: (article.description || '').slice(0, 300)\n  }\n}));"
+      },
+      "id": "1ec184b5-d03d-4d30-ace1-f7ffc3540ad2",
+      "name": "Normalize NewsAPI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        480
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "69c3dce9-2fb1-427e-8cde-40f2c33e5a3a",
+      "name": "Merge All Sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        944,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Remove duplicates by title\nconst seen = new Set();\nconst unique = [];\nfor (const item of items) {\n  const key = (item.json.title || '').toLowerCase().trim().slice(0, 80);\n  if (!key || seen.has(key)) continue;\n  seen.add(key);\n  if (item.json.title && item.json.url) {\n    unique.push(item);\n  }\n}\nconsole.log(`Deduped: ${items.length} → ${unique.length} topics`);\nreturn unique;"
+      },
+      "id": "d9843540-ec43-4a10-ad8e-bc0b73548748",
+      "name": "Remove Duplicates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list"
+        },
+        "table": {
+          "__rl": true,
+          "value": "topics",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "used": false,
+            "selected": false,
+            "score": 0,
+            "source": "={{ $json.source }}",
+            "title": "={{ $json.title }}",
+            "url": "={{ $json.url }}",
+            "description": "={{ $json.description }}",
+            "created_at": "={{ $now.toFormat('yyyy-MM-dd HH:mm:ss') }}",
+            "id": 0
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "used",
+              "displayName": "used",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "selected",
+              "displayName": "selected",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "skipOnConflict": false
+        }
+      },
+      "id": "75db6198-c96a-4449-9c44-dd971df30774",
+      "name": "Insert Topics to DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1376,
+        288
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "your id",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://www.reddit.com/r/n8n/hot/.rss",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        64,
+        560
+      ],
+      "id": "ecca93b4-b60d-4410-91f7-adb227f03b84",
+      "name": "RSS Read"
+    },
+    {
+      "parameters": {
+        "url": "https://www.reddit.com/r/automation/hot/.rss",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        64,
+        352
+      ],
+      "id": "5552b92a-4172-49cb-bbb8-dc259fe3a4e2",
+      "name": "RSS Read1"
+    },
+    {
+      "parameters": {
+        "amount": 60
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -176,
+        560
+      ],
+      "id": "28f1def0-679c-44fe-bc14-5257074a5c46",
+      "name": "Wait",
+      "webhookId": "e8c3b628-f142-45e7-a03d-9e870280f26d"
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -176,
+        352
+      ],
+      "id": "d120494c-b52e-4760-bad3-413470721fc0",
+      "name": "Wait1",
+      "webhookId": "739a9ef1-f038-4297-9a55-534b329cb2cb"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every Day 8AM": {
+      "main": [
+        [
+          {
+            "node": "RSS - Hacker News",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS - Product Hunt",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS - Dev.to",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "NewsAPI",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS - Hacker News": {
+      "main": [
+        [
+          {
+            "node": "Normalize RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS - Product Hunt": {
+      "main": [
+        [
+          {
+            "node": "Normalize RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS - Dev.to": {
+      "main": [
+        [
+          {
+            "node": "Normalize RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NewsAPI": {
+      "main": [
+        [
+          {
+            "node": "Normalize NewsAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize RSS": {
+      "main": [
+        [
+          {
+            "node": "Merge All Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge All Sources": {
+      "main": [
+        [
+          {
+            "node": "Remove Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Duplicates": {
+      "main": [
+        [
+          {
+            "node": "Insert Topics to DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Topics to DB": {
+      "main": [
+        []
+      ]
+    },
+    "Normalize NewsAPI": {
+      "main": [
+        [
+          {
+            "node": "Merge All Sources",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Normalize RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read1": {
+      "main": [
+        [
+          {
+            "node": "Normalize RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait1": {
+      "main": [
+        [
+          {
+            "node": "RSS Read1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "b6cf4382-1121-4aa7-9595-5c2aa4b4bc85",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6ab7147d24c5d72353fb30b779dd3a650af61888aebecd68c609d5d0925d456c"
+  },
+  "nodeGroups": [],
+  "id": "PKZQAMc9TGro5sbo",
+  "tags": [
+    {
+      "updatedAt": "2026-06-26T11:50:40.328Z",
+      "createdAt": "2026-06-26T11:50:40.328Z",
+      "id": "j8Wn6mr12e6xKsAe",
+      "name": "linkedin-ai-engine"
+    }
+  ]
+}
